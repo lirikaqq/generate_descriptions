@@ -1,102 +1,79 @@
-# Генератор описаний товаров для маркетплейсов с помощью ИИ
+# Generate Descriptions
 
-![Python](https://img.shields.io/badge/python-3.11-blue.svg)
-![License](https://img.shields.io/badge/license-MIT-green.svg)
-![Status](https://img.shields.io/badge/status-active-brightgreen.svg)
+A Python tool for generating product descriptions from Excel spreadsheets using an AI API.
 
-Скрипт на Python, который автоматически создает продающие описания для товаров на основе названия и характеристик, используя API ChatGPT. Результат сохраняется в Excel-файл. Проект создан для портфолио и демонстрирует навыки работы с нейросетями, автоматизацией и обработкой данных.
+## Features
 
-## Особенности
+- Reads product data from an Excel file.
+- Generates product descriptions using an AI model.
+- Saves the results to a new Excel file.
+- Loads the API key from environment variables instead of hardcoding secrets.
 
-- **Пакетная обработка** – можно обработать сразу все товары из Excel-файла.
-- **Настраиваемый промпт** – легко изменить стиль описания под свои нужды (например, "креативно", "формально", "для Wildberries").
-- **Обработка ошибок** – программа корректно реагирует на таймауты и проблемы с сетью, не падает при сбоях.
-- **Поддержка разных API** – работает с CometAPI, APIYI и напрямую с OpenAI (через прокси-сервисы для пользователей из РФ).
-- **Гибкость модели** – можно выбрать модель (GPT-3.5, GPT-4 и другие).
+## Technologies
 
-## Технологии
+- Python
+- Pandas
+- Requests
+- python-dotenv
+- Excel (`.xlsx`)
 
-- **Python 3.11**
-- **pandas**, **openpyxl** – работа с Excel-файлами
-- **requests** – отправка запросов к API
-- **OpenAI API / CometAPI / APIYI** – доступ к языковым моделям
+## Getting Started
 
-## Установка и запуск
+### 1. Clone the repository
 
-### 1. Клонируйте репозиторий
+```bash
+git clone https://github.com/lirikaqq/generate_descriptions.git
+cd generate_descriptions
+```
 
-bash
-git clone https://github.com/lirikaqq/project-with-description-AI.git
-cd project-with-description-AI
+### 2. Create a virtual environment
 
-## 2. Установите зависимости
-Рекомендуется использовать виртуальное окружение (опционально, но желательно):
+```bash
+python -m venv .venv
+```
 
-bash
-python -m venv venv
-source venv/bin/activate  # для Linux/Mac
-venv\Scripts\activate     # для Windows 
+Activate it on Windows:
 
-Затем установите пакеты:
+```powershell
+.\.venv\Scripts\Activate.ps1
+```
 
-bash
-pip install -r requirements.txt
+### 3. Install dependencies
 
-## 3. Получите API-ключ
-Для работы скрипта нужен доступ к API нейросети. Если вы в России, используйте прокси-сервисы:
-CometAPI (рекомендую)
-APIYI
-Зарегистрируйтесь, пополните баланс (достаточно 100–200 рублей) и получите API-ключ.
+```bash
+python -m pip install -r requirements.txt
+```
 
-## 4. Настройте скрипт
-Откройте файл generate_descriptions.py и вставьте ваш ключ в переменную API_KEY. Также можно изменить BASE_URL (в зависимости от выбранного сервиса) и другие параметры:
+### 4. Configure the API key
 
+Create a `.env` file in the project directory:
 
-API_KEY = "ваш_ключ"
+```dotenv
+API_KEY=your_actual_api_key
+```
 
-BASE_URL = "https://api.cometapi.com/v1"  # или "https://api.apiyi.com/v1"
+Replace the placeholder with your own API key. Never commit your `.env` file to Git.
 
-MODEL = "gpt-3.5-turbo"  # можно gpt-4, если доступно
+The API provider may require a paid account or have usage limits.
 
+### 5. Prepare the input file
 
-Важно: Никогда не выкладывайте свой ключ в открытый доступ! Убедитесь, что файл .gitignore содержит *.key и .env, если вы храните ключи отдельно.
+Place `goods.xlsx` in the project directory and ensure it contains the product data expected by the script.
 
-## 5. Подготовьте входной файл
-Создайте в папке проекта файл goods.xlsx с двумя колонками:
+### 6. Run the program
 
-name – название товара
-
-features – характеристики (например, цвет, размер, материал)
-
-Пример заполнения можно посмотреть в файлах !example_input.xlsx и !example_output.xlsx соответственно.
-
-## 6. Запустите скрипт
-bash
+```bash
 python generate_descriptions.py
-После выполнения в той же папке появится файл goods_with_descriptions.xlsx с добавленной колонкой description, содержащей сгенерированные описания.
+```
 
-Пример
-Входные данные (goods.xlsx):
+The generated descriptions are saved to `goods_with_descriptions.xlsx`.
 
-name	features
-Кроссовки Nike Air Max	черные, размер 42, подошва из пены
-Смартфон Samsung A54	128GB, зеленый, экран 120Hz
+## Security
 
-Выходные данные (goods_with_descriptions.xlsx):
-description
-Откройте для себя комфорт и стиль с кроссовками Nike Air Max...
-Мощный смартфон Samsung A54 с большим экраном и отличной камерой...
+- API credentials are loaded from environment variables.
+- The `.env` file is excluded from Git using `.gitignore`.
+- Never publish API keys, passwords, or other credentials.
 
+## License
 
-
-### Контакты
-
-- **Автор: Артём Лола**
-- **GitHub: @lirikaqq**
-- **Email: lola.artem7@mail.ru**
-
-Если у вас есть вопросы или предложения, смело пишите!
-
-
-### Лицензия
-Этот проект распространяется под лицензией MIT. Подробнее см. в файле LICENSE.
+See the [LICENSE](LICENSE) file.
