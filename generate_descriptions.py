@@ -1,29 +1,39 @@
+import os
 import pandas as pd
 import requests
 import time
 import json
+from dotenv import load_dotenv
 
-API_KEY = "***REMOVED***"  
-BASE_URL = "https://api.apiyi.com/v1" 
-MODEL = "gpt-3.5-turbo"  # или gpt-4o, если доступно
+load_dotenv()
+
+API_KEY = os.getenv("API_KEY")
+
+if not API_KEY:
+    raise RuntimeError(
+        "API_KEY не найден. Проверь файл .env"
+    )
+
+BASE_URL = "https://api.apiyi.com/v1"
+MODEL = "gpt-3.5-turbo"
 INPUT_FILE = "goods.xlsx"
 OUTPUT_FILE = "goods_with_descriptions.xlsx"
 # =============================================
 
 def generate_description(product_name, features):
     prompt = f"Напиши красивое, продающее описание для интернет-магазина для товара '{product_name}'. Характеристики: {features}. Описание должно быть на русском, длиной 3-4 предложения, без воды."
-    
+
     headers = {
-        "Authorization": f"Bearer {API_KEY}",
-        "Content-Type": "application/json"
+          "Authorization": f"Bearer {API_KEY}",
+          "Content-Type": "application/json"
     }
-    
+
     data = {
         "model": MODEL,
         "messages": [{"role": "user", "content": prompt}],
         "temperature": 0.7
     }
-    
+
     try:
         # Добавляем явный таймаут 30 секунд
         response = requests.post(
@@ -36,7 +46,7 @@ def generate_description(product_name, features):
         result = response.json()
         description = result['choices'][0]['message']['content'].strip()
         return description
-        
+
     except requests.exceptions.Timeout:
         print(f"Таймаут при запросе для товара {product_name}. Сервер не отвечает.")
         return "Ошибка: таймаут"
@@ -53,7 +63,7 @@ def generate_description(product_name, features):
         if response is not None:
             print("Ответ сервера:", response.text)
         return "Ошибка формата ответа"
-    
+
 
 # --- Основная часть программы ---
 print("Загружаю файл...")
