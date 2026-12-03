@@ -1,96 +1,214 @@
+
 import os
+import time
+
 import pandas as pd
 import requests
-import time
-import json
 from dotenv import load_dotenv
 
 load_dotenv()
 
 API_KEY = os.getenv("API_KEY")
 
-if not API_KEY:
-    raise RuntimeError(
-        "API_KEY не найден. Проверь файл .env"
-    )
-
 BASE_URL = "https://api.apiyi.com/v1"
 MODEL = "gpt-3.5-turbo"
 INPUT_FILE = "goods.xlsx"
 OUTPUT_FILE = "goods_with_descriptions.xlsx"
-# =============================================
+SAVE_EVERY = 5
+MAX_ATTEMPTS = 3
+
 
 def generate_description(product_name, features):
-    prompt = f"Напиши красивое, продающее описание для интернет-магазина для товара '{product_name}'. Характеристики: {features}. Описание должно быть на русском, длиной 3-4 предложения, без воды."
+    """Генерирует описание товара через API."""
+
+    if not API_KEY:
+        raise RuntimeError(
+            "API_KEY не найден. Проверь файл .env"
+        )
+
+    prompt = (
+        f"Напиши красивое, продающее описание для интернет-магазина "
+        f"для товара '{product_name}'. Характеристики: {features}. "
+        "Описание должно быть на русском, длиной 3-4 предложения, без воды."
+    )
 
     headers = {
-          "Authorization": f"Bearer {API_KEY}",
-          "Content-Type": "application/json"
+        "Authorization": f"Bearer {API_KEY}",
+        "Content-Type": "application/json",
     }
 
     data = {
         "model": MODEL,
         "messages": [{"role": "user", "content": prompt}],
-        "temperature": 0.7
+        "temperature": 0.7,
     }
 
+    for attempt in range(1, MAX_ATTEMPTS + 1):
+        try:
+            response = requests.post(
+                f"{BASE_URL}/chat/completions",
+                headers=headers,
+                json=data,
+                timeout=30,
+            )
+
+            if (
+                response.status_code == 429
+                or response.status_code >= 500
+            ):
+                if attempt < MAX_ATTEMPTS:
+                    wait_time = 2 ** attempt
+                    print(
+                        f"Временная ошибка API для товара "
+                        f"'{product_name}'. Попытка "
+                        f"{attempt}/{MAX_ATTEMPTS}. "
+                        f"Повтор через {wait_time} сек."
+                    )
+                    time.sleep(wait_time)
+                    continue
+
+            response.raise_for_status()
+
+            result = response.json()
+            description = (
+                result["choices"][0]["message"]["content"].strip()
+            )
+
+            if not description:
+                print(
+                    f"API вернул пустое описание для товара "
+                    f"'{product_name}'."
+                )
+                return None
+
+            return description
+
+        except (
+            requests.exceptions.Timeout,
+            requests.exceptions.ConnectionError,
+        ):
+            if attempt < MAX_ATTEMPTS:
+                wait_time = 2 ** attempt
+                print(
+                    f"Проблема соединения для товара "
+                    f"'{product_name}'. Повтор через "
+                    f"{wait_time} сек."
+                )
+                time.sleep(wait_time)
+            else:
+                print(
+                    f"Не удалось связаться с API для товара "
+                    f"'{product_name}' после "
+                    f"{MAX_ATTEMPTS} попыток."
+                )
+                return None
+
+        except requests.exceptions.HTTPError:
+            status = response.status_code
+            print(
+                f"API вернул HTTP {status} для товара "
+                f"'{product_name}'."
+            )
+
+            if status in (401, 403):
+                print("Проверь API-ключ и права доступа.")
+
+            return None
+
+        except (
+            ValueError,
+            KeyError,
+            IndexError,
+            TypeError,
+        ):
+            print(
+                f"Не удалось разобрать ответ API для товара "
+                f"'{product_name}'."
+            )
+            return None
+
+    return None
+
+
+def main():
+    """Загружает товары, генерирует описания и сохраняет результат."""
+
+    print("Загружаю файл...")
+
     try:
-        # Добавляем явный таймаут 30 секунд
-        response = requests.post(
-            f"{BASE_URL}/chat/completions",
-            headers=headers,
-            json=data,
-            timeout=30
+        df = pd.read_excel(INPUT_FILE)
+    except FileNotFoundError:
+        print(
+            f"Ошибка: файл {INPUT_FILE} не найден. "
+            "Положи его в папку со скриптом."
         )
-        response.raise_for_status()
-        result = response.json()
-        description = result['choices'][0]['message']['content'].strip()
-        return description
+        return
+    except Exception as error:
+        print(f"Не удалось прочитать Excel-файл: {error}")
+        return
 
-    except requests.exceptions.Timeout:
-        print(f"Таймаут при запросе для товара {product_name}. Сервер не отвечает.")
-        return "Ошибка: таймаут"
-    except requests.exceptions.ConnectionError as e:
-        print(f"Ошибка соединения для товара {product_name}: {e}")
-        return "Ошибка соединения"
-    except requests.exceptions.HTTPError as e:
-        print(f"HTTP ошибка для товара {product_name}: {e}")
-        if response is not None and response.status_code == 429:
-            print("Слишком много запросов. Нужно подождать.")
-        return f"Ошибка HTTP: {response.status_code if response else 'неизвестно'}"
-    except (KeyError, json.JSONDecodeError) as e:
-        print(f"Ошибка при разборе ответа для товара {product_name}: {e}")
-        if response is not None:
-            print("Ответ сервера:", response.text)
-        return "Ошибка формата ответа"
+    required_columns = {"name", "features"}
+
+    if not required_columns.issubset(df.columns):
+        print(
+            "Ошибка: в файле должны быть колонки "
+            "'name' и 'features'."
+        )
+        return
+
+    if "description" not in df.columns:
+        df["description"] = ""
+
+    if not API_KEY:
+        print("Ошибка: API_KEY не найден. Проверь файл .env.")
+        return
+
+    print(f"Начинаю генерацию описаний для {len(df)} товаров...")
+
+    try:
+        for index, row in df.iterrows():
+            existing = row["description"]
+
+            # Пропускаем уже заполненные описания.
+            if pd.notna(existing) and str(existing).strip():
+                continue
+
+            product_name = row["name"]
+            features = row["features"]
+
+            print(
+                f"Обрабатываю товар {index + 1} "
+                f"из {len(df)}: {product_name}..."
+            )
+
+            description = generate_description(
+                product_name,
+                features,
+            )
+
+            # Не записываем ошибки как готовые описания.
+            if description is not None:
+                df.at[index, "description"] = description
+
+            # Сохраняем прогресс по обработанным строкам.
+            if (index + 1) % SAVE_EVERY == 0:
+                df.to_excel(OUTPUT_FILE, index=False)
+                print(f"Промежуточный результат сохранён: {OUTPUT_FILE}")
+
+            time.sleep(1.5)
+
+    except KeyboardInterrupt:
+        print("\nОстановка по запросу пользователя.")
+
+    finally:
+        try:
+            df.to_excel(OUTPUT_FILE, index=False)
+            print(f"Результаты сохранены в файл: {OUTPUT_FILE}")
+        except Exception as error:
+            print(f"Не удалось сохранить Excel-файл: {error}")
+
+    print("Обработка завершена.")
 
 
-# --- Основная часть программы ---
-print("Загружаю файл...")
-try:
-    df = pd.read_excel(INPUT_FILE)
-except FileNotFoundError:
-    print(f"Ошибка: Файл {INPUT_FILE} не найден. Создай его в той же папке, что и скрипт.")
-    exit()
-
-# Проверяем, что нужные колонки есть
-if 'name' not in df.columns or 'features' not in df.columns:
-    print("Ошибка: В файле должны быть колонки 'name' и 'features'")
-    exit()
-
-print(f"Начинаю генерацию описаний для {len(df)} товаров...")
-
-# Создаем новую колонку 'description' и заполняем её
-descriptions = []
-for index, row in df.iterrows():
-    print(f"Обрабатываю товар {index+1}: {row['name']}...")
-    desc = generate_description(row['name'], row['features'])
-    descriptions.append(desc)
-    # Небольшая задержка, чтобы не превысить лимиты API
-    time.sleep(1.5)  # 1.5 секунды между запросами
-
-df['description'] = descriptions
-
-# Сохраняем результат в новый файл
-df.to_excel(OUTPUT_FILE, index=False)
-print(f"Готово! Результат сохранен в файл: {OUTPUT_FILE}")
+if __name__ == "__main__":
+    main()
